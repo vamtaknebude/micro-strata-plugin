@@ -1,0 +1,11 @@
+{
+  "name": "mstr",
+  "version": "0.1.0",
+  "description": "Record durable software decisions as business cases in the repository, then check projections against actuals.",
+  "author": { "name": "vamtaknebude" },
+  "repository": "https://github.com/vamtaknebude/micro-strata-plugin",
+  "skills": "./skills/",
+  "mcpServers": {
+    "mstr": { "command": "mstr", "args": ["mcp"] }
+  }
+}

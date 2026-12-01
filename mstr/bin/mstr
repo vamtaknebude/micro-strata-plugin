@@ -1,0 +1,97 @@
+#!/bin/sh
+# Runs mstr for the plugin: the mstr on PATH if there is one, otherwise the
+# release binary for this platform, unpacked once into the cache. The binary
+# comes from the archive bundled in the plugin's dist/ directory (the public
+# plugin repository vamtaknebude/micro-strata-plugin ships one per platform),
+# or else from a download.
+#
+# Environment:
+#   MSTR_CACHE        cache directory (default: $XDG_CACHE_HOME/mstr, or
+#                     ~/.cache/mstr)
+#   MSTR_RELEASE_URL  base URL of the release archives, for a mirror (default:
+#                     the GitHub release of this plugin's version)
+set -eu
+
+repo=vamtaknebude/micro-strata
+here=$(cd "$(dirname "$0")" && pwd -P)
+root=$(dirname "$here")
+
+# An mstr on PATH that is not this shim.
+old_ifs=$IFS
+IFS=:
+set -f
+for dir in $PATH; do
+	[ -n "$dir" ] || continue
+	if [ -x "$dir/mstr" ] && [ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$here" ]; then
+		IFS=$old_ifs
+		set +f
+		exec "$dir/mstr" "$@"
+	fi
+done
+IFS=$old_ifs
+set +f
+
+fail() {
+	echo "mstr plugin: $*" >&2
+	echo "mstr plugin: install mstr on PATH instead: cargo install --git https://github.com/$repo mstr" >&2
+	exit 1
+}
+
+# Downloads the release archive with gh, which carries the credentials for a
+# private repository. It uses only REST calls: Claude Code cloud sessions
+# refuse GraphQL, which `gh release download` and `gh auth status` need.
+gh_download() {
+	id=$(gh api "repos/$repo/releases/tags/v$version" \
+		--jq ".assets[] | select(.name == \"$archive\") | .id" 2>/dev/null) &&
+		[ -n "$id" ] &&
+		gh api -H "Accept: application/octet-stream" \
+			"repos/$repo/releases/assets/$id" >"$tmp/$archive" 2>/dev/null
+}
+
+version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json" | head -n 1)
+[ -n "$version" ] || fail "no version in $root/.claude-plugin/plugin.json"
+
+case "$(uname -s)" in
+Linux) os=unknown-linux-gnu ;;
+Darwin) os=apple-darwin ;;
+*) fail "no release for $(uname -s)" ;;
+esac
+case "$(uname -m)" in
+x86_64 | amd64) arch=x86_64 ;;
+aarch64 | arm64) arch=aarch64 ;;
+*) fail "no release for $(uname -m)" ;;
+esac
+target=$arch-$os
+
+cache=${MSTR_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/mstr}/$version
+bin=$cache/mstr
+if [ ! -x "$bin" ]; then
+	archive=mstr-$target.tar.xz
+	mkdir -p "$cache"
+	tmp=$(mktemp -d "$cache/download.XXXXXX")
+	trap 'rm -rf "$tmp"' EXIT
+	if [ -f "$root/dist/$archive" ]; then
+		cp "$root/dist/$archive" "$tmp/$archive" || fail "cannot copy $root/dist/$archive"
+	else
+		echo "mstr plugin: downloading mstr $version for $target" >&2
+		if [ -n "${MSTR_RELEASE_URL:-}" ]; then
+			curl -fsSL -o "$tmp/$archive" "$MSTR_RELEASE_URL/$archive" ||
+				fail "cannot download $MSTR_RELEASE_URL/$archive"
+		elif command -v gh >/dev/null 2>&1 && gh_download; then
+			:
+		else
+			curl -fsSL -o "$tmp/$archive" "https://github.com/$repo/releases/download/v$version/$archive" ||
+				fail "cannot download $archive from release v$version of $repo; run \`gh auth login\` if the repository is private"
+		fi
+	fi
+	tar -xJf "$tmp/$archive" -C "$tmp" || fail "cannot unpack $archive"
+	found=$(find "$tmp" -type f -name mstr | head -n 1)
+	[ -n "$found" ] || fail "$archive has no mstr binary"
+	chmod +x "$found"
+	# A rename within one file system is atomic, so a concurrent run sees
+	# either no binary or a whole one.
+	mv -f "$found" "$bin"
+	rm -rf "$tmp"
+	trap - EXIT
+fi
+exec "$bin" "$@"

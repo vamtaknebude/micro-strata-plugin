@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "mstr": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/mstr",
+      "args": ["mcp"],
+      "env": { "MSTR_DIR": "${CLAUDE_PROJECT_DIR}" }
+    }
+  }
+}

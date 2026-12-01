@@ -1,0 +1,15 @@
+{
+  "name": "micro-strata",
+  "description": "Micro Strata: decision records as business cases, checked against actuals.",
+  "owner": {
+    "name": "vamtaknebude"
+  },
+  "plugins": [
+    {
+      "name": "mstr",
+      "source": "./mstr",
+      "version": "0.1.0",
+      "description": "Record durable software decisions as business cases and review them against actuals."
+    }
+  ]
+}

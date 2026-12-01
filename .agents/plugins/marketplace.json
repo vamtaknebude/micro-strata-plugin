@@ -1,0 +1,15 @@
+{
+  "name": "micro-strata",
+  "plugins": [
+    {
+      "name": "mstr",
+      "source": {
+        "source": "local",
+        "path": "./mstr"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      }
+    }
+  ]
+}
